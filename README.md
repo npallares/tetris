@@ -17,6 +17,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
     - [Opción 1: abrir el archivo directamente](#opción-1-abrir-el-archivo-directamente)
     - [Opción 2: servidor local (recomendado)](#opción-2-servidor-local-recomendado)
   - [Controles](#controles)
+  - [Piezas especiales](#piezas-especiales)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
     - [2. `style.css`](#2-stylecss)
@@ -41,6 +42,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Vista previa** de la siguiente pieza.
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
+- **Piezas especiales** cada 5 líneas: Bomba, Rayo, Tinte, Gravedad y Congelar.
 - **Pausa** y **Game Over** con opción de reinicio.
 - **Tema oscuro / claro**: botón en la esquina superior derecha (por defecto oscuro); la preferencia se guarda en `localStorage`.
 
@@ -89,6 +91,22 @@ Después abre `http://localhost:8000` en el navegador.
 
 ---
 
+## Piezas especiales
+
+Cada **5 líneas** acumuladas aparece en `NEXT` una pieza especial: un bloque **1×1** blanco con un icono. Se mueve, rota y cae como cualquier pieza, pero al fijarse **no se queda en el tablero**: aplica su efecto (elegido al azar) en la celda donde aterriza.
+
+| Pieza       | Efecto                                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------------------- |
+| 💣 Bomba    | Destruye el área 3×3 centrada en la celda donde cae.                                                     |
+| ⚡ Rayo     | Limpia la fila y la columna completas de esa celda (cruz).                                               |
+| 🎨 Tinte    | Elimina todos los bloques del color sobre el que cae (si cae al suelo, el color más abundante).          |
+| ⬇ Gravedad | Compacta cada columna hacia abajo eliminando los huecos.                                                 |
+| ❄ Congelar | Detiene la caída automática durante 5 s (el soft/hard drop siguen funcionando; la pausa detiene el reloj). |
+
+Cada bloque destruido por una especial suma **10 × nivel** puntos. Los bloques destruidos no cuentan como líneas, pero si el efecto deja filas completas (p. ej. tras Gravedad) se limpian y puntúan de forma normal (si son más de 4 a la vez, se puntúan en bloques de 4: p. ej. 6 líneas = 800 + 300). El panel `ESPECIAL` indica cuántas líneas faltan, qué especial viene o el tiempo de congelación restante.
+
+---
+
 ## Cómo funciona
 
 El juego se compone de tres archivos que cooperan:
@@ -117,6 +135,7 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Limpieza de líneas** (`clearLines`): recorre el tablero de abajo hacia arriba; cada fila completa se elimina y se inserta una vacía en la cima.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual; el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
 - **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
+- **Piezas especiales** (`specialPiece`, `activateSpecial`): bloque 1×1 con valor de celda `8`; `lockPiece()` aplica su efecto en lugar de `merge()` y después sigue el flujo normal (`clearLines` → `spawn`).
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
 
 ### Flujo del juego
@@ -177,6 +196,9 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores             |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
+| `SPECIAL_EVERY` | Líneas entre piezas especiales          | `5`                   |
+| `FREEZE_MS`    | Duración de Congelar en ms               | `5000`                |
+| `SPECIAL_BLOCK_SCORE` | Puntos por bloque destruido (× nivel) | `10`             |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
 

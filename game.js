@@ -13,6 +13,7 @@ const COLORS = [
   '#e57373', // Z - red
   '#90caf9', // J - azul pálido
   '#ffb74d', // L - orange
+  '#ffffff', // 8 - bloque especial (nunca queda en el tablero)
 ];
 
 const PIECES = [
@@ -28,6 +29,21 @@ const PIECES = [
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
+// Piezas especiales: bloque 1×1 que aplica un efecto al fijarse y se consume
+const SPECIAL = 8;               // valor de celda / índice en COLORS
+const SPECIAL_EVERY = 5;         // aparece una especial cada N líneas
+const FREEZE_MS = 5000;          // duración de Congelar
+const SPECIAL_BLOCK_SCORE = 10;  // puntos por bloque destruido (× nivel)
+const FLASH_MS = 200;            // duración del destello de celdas destruidas
+const SPECIALS = {
+  bomba:    { nombre: 'Bomba',    icono: '💣' },
+  rayo:     { nombre: 'Rayo',     icono: '⚡' },
+  tinte:    { nombre: 'Tinte',    icono: '🎨' },
+  gravedad: { nombre: 'Gravedad', icono: '⬇' },
+  congelar: { nombre: 'Congelar', icono: '❄' },
+};
+const SPECIAL_KEYS = Object.keys(SPECIALS);
+
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const nextCanvas = document.getElementById('next-canvas');
@@ -40,6 +56,7 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
+const specialStatusEl = document.getElementById('special-status');
 
 // Color de la cuadrícula, cacheado desde la variable CSS --grid
 let gridColor;
@@ -52,6 +69,8 @@ function applyTheme(theme) {
 }
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+// Estado de piezas especiales
+let nextSpecialAt, specialPending, freezeLeft, flash;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -61,6 +80,11 @@ function randomPiece() {
   const type = Math.floor(Math.random() * 7) + 1;
   const shape = PIECES[type].map(row => [...row]);
   return { type, shape, x: Math.floor(COLS / 2) - Math.floor(shape[0].length / 2), y: 0 };
+}
+
+function specialPiece() {
+  const special = SPECIAL_KEYS[Math.floor(Math.random() * SPECIAL_KEYS.length)];
+  return { type: SPECIAL, shape: [[SPECIAL]], special, x: Math.floor(COLS / 2), y: 0 };
 }
 
 function collide(shape, ox, oy) {
@@ -116,9 +140,14 @@ function clearLines() {
   }
   if (cleared) {
     lines += cleared;
-    score += (LINE_SCORES[cleared] || 0) * level;
+    // Una especial (p. ej. Gravedad) puede completar más de 4 filas: se puntúan en bloques de 4
+    score += (Math.floor(cleared / 4) * LINE_SCORES[4] + LINE_SCORES[cleared % 4]) * level;
     level = Math.floor(lines / 10) + 1;
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    while (lines >= nextSpecialAt) {
+      specialPending = true;
+      nextSpecialAt += SPECIAL_EVERY;
+    }
     updateHUD();
   }
 }
@@ -147,24 +176,113 @@ function softDrop() {
 }
 
 function lockPiece() {
-  merge();
+  if (current.special) activateSpecial();
+  else merge();
   clearLines();
   spawn();
 }
 
+// Borra las celdas ocupadas de la lista; devuelve las que realmente se borraron
+function destroyCells(cells) {
+  const destroyed = [];
+  for (const [x, y] of cells) {
+    if (x < 0 || x >= COLS || y < 0 || y >= ROWS || !board[y][x]) continue;
+    board[y][x] = 0;
+    destroyed.push([x, y]);
+  }
+  return destroyed;
+}
+
+function mostFrequentColor() {
+  const counts = new Array(COLORS.length).fill(0);
+  for (const row of board) for (const v of row) if (v) counts[v]++;
+  let best = 0;
+  for (let i = 1; i < counts.length; i++) if (counts[i] > counts[best]) best = i;
+  return best;
+}
+
+function compactColumns() {
+  for (let c = 0; c < COLS; c++) {
+    let write = ROWS - 1;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (board[r][c]) {
+        const v = board[r][c];
+        board[r][c] = 0;
+        board[write][c] = v;
+        write--;
+      }
+    }
+  }
+}
+
+function activateSpecial() {
+  const cx = current.x, cy = current.y;
+  let targets = [];
+  switch (current.special) {
+    case 'bomba':
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++)
+          targets.push([cx + dx, cy + dy]);
+      break;
+    case 'rayo':
+      for (let c = 0; c < COLS; c++) targets.push([c, cy]);
+      for (let r = 0; r < ROWS; r++) if (r !== cy) targets.push([cx, r]);
+      break;
+    case 'tinte': {
+      // Color objetivo: el bloque sobre el que cae, o el más frecuente si cae al suelo
+      let color = cy + 1 < ROWS ? board[cy + 1][cx] : 0;
+      if (!color) color = mostFrequentColor();
+      if (color)
+        for (let r = 0; r < ROWS; r++)
+          for (let c = 0; c < COLS; c++)
+            if (board[r][c] === color) targets.push([c, r]);
+      break;
+    }
+    case 'gravedad':
+      compactColumns();
+      break;
+    case 'congelar':
+      freezeLeft = FREEZE_MS;
+      break;
+  }
+  const destroyed = destroyCells(targets);
+  if (destroyed.length) {
+    score += destroyed.length * SPECIAL_BLOCK_SCORE * level;
+    flash = { cells: destroyed, until: performance.now() + FLASH_MS };
+  }
+}
+
 function spawn() {
   current = next;
-  next = randomPiece();
+  if (specialPending) {
+    specialPending = false;
+    next = specialPiece();
+  } else {
+    next = randomPiece();
+  }
   if (collide(current.shape, current.x, current.y)) {
     endGame();
   }
   drawNext();
+  updateHUD();
 }
 
 function updateHUD() {
   scoreEl.textContent = score.toLocaleString();
   linesEl.textContent = lines;
   levelEl.textContent = level;
+  if (freezeLeft > 0) specialStatusEl.textContent = `❄ ${(freezeLeft / 1000).toFixed(1)}s`;
+  else if (current && current.special) specialStatusEl.textContent = `${SPECIALS[current.special].icono} ${SPECIALS[current.special].nombre}`;
+  else if (next && next.special) specialStatusEl.textContent = `Next: ${SPECIALS[next.special].nombre}`;
+  else specialStatusEl.textContent = `en ${nextSpecialAt - lines} líneas`;
+}
+
+function drawSpecialIcon(context, x, y, key, size) {
+  context.font = `${Math.floor(size * 0.6)}px sans-serif`;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillStyle = '#222';
+  context.fillText(SPECIALS[key].icono, x * size + size / 2, y * size + size / 2 + 1);
 }
 
 function drawBlock(context, x, y, colorIndex, size, alpha) {
@@ -216,6 +334,25 @@ function draw() {
   for (let r = 0; r < current.shape.length; r++)
     for (let c = 0; c < current.shape[r].length; c++)
       drawBlock(ctx, current.x + c, current.y + r, current.shape[r][c], BLOCK);
+  if (current.special) drawSpecialIcon(ctx, current.x, current.y, current.special, BLOCK);
+
+  // destello de celdas destruidas por una especial
+  const now = performance.now();
+  if (now < flash.until) {
+    ctx.fillStyle = `rgba(255,255,255,${0.8 * (flash.until - now) / FLASH_MS})`;
+    for (const [x, y] of flash.cells) ctx.fillRect(x * BLOCK, y * BLOCK, BLOCK, BLOCK);
+  }
+
+  // congelado: tinte azulado + cuenta atrás
+  if (freezeLeft > 0) {
+    ctx.fillStyle = 'rgba(100,180,255,0.12)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.font = 'bold 20px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#90caf9';
+    ctx.fillText(`❄ ${(freezeLeft / 1000).toFixed(1)}s`, canvas.width / 2, 8);
+  }
 }
 
 function drawNext() {
@@ -227,6 +364,7 @@ function drawNext() {
   for (let r = 0; r < shape.length; r++)
     for (let c = 0; c < shape[r].length; c++)
       drawBlock(nextCtx, offX + c, offY + r, shape[r][c], NB);
+  if (next.special) drawSpecialIcon(nextCtx, offX, offY, next.special, NB);
 }
 
 function endGame() {
@@ -254,7 +392,13 @@ function togglePause() {
 function loop(ts) {
   const dt = ts - lastTime;
   lastTime = ts;
-  dropAccum += dt;
+  if (freezeLeft > 0) {
+    // Congelar: la caída automática se detiene (el temporizador no corre en pausa)
+    freezeLeft = Math.max(0, freezeLeft - dt);
+    updateHUD();
+  } else {
+    dropAccum += dt;
+  }
   if (dropAccum >= dropInterval) {
     dropAccum = 0;
     if (!collide(current.shape, current.x, current.y + 1)) {
@@ -279,6 +423,11 @@ function init() {
   dropInterval = 1000;
   dropAccum = 0;
   lastTime = performance.now();
+  nextSpecialAt = SPECIAL_EVERY;
+  specialPending = false;
+  freezeLeft = 0;
+  flash = { cells: [], until: 0 };
+  current = null;
   next = randomPiece();
   spawn();
   updateHUD();
