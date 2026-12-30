@@ -1,0 +1,87 @@
+name: Claude Issue Triage
+
+# Analiza cada issue nuevo (o cuando se edita su título/descripción),
+# hace un diagnóstico sobre el código y publica un plan de acción.
+on:
+  issues:
+    types: [opened, edited]
+
+concurrency:
+  group: claude-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    # - En "edited" solo se ejecuta si cambió el título o la descripción.
+    # - Se ignoran acciones de bots para evitar bucles.
+    if: |
+      !endsWith(github.actor, '[bot]') &&
+      (github.event.action == 'opened' ||
+       github.event.changes.body != null ||
+       github.event.changes.title != null)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Análisis, diagnóstico y plan con Claude
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: '--allowedTools "Read,Glob,Grep,Write,Bash(gh issue view:*),Bash(gh issue comment:*)"'
+          prompt: |
+            REPOSITORIO: ${{ github.repository }}
+            ISSUE: #${{ github.event.issue.number }}
+            EVENTO: ${{ github.event.action }}
+
+            Eres el encargado de hacer el triage de issues de este repositorio (un Tetris
+            en JavaScript vanilla + Canvas). Responde SIEMPRE en español.
+
+            Pasos:
+            1. Lee `CLAUDE.md` para entender la arquitectura y los acoplamientos del proyecto.
+            2. Obtén el issue con:
+               `gh issue view ${{ github.event.issue.number }} --repo ${{ github.repository }}`
+            3. Explora el código relevante (`game.js`, `index.html`, `style.css`, `README.md`)
+               con Read, Glob y Grep.
+            4. Escribe tu informe en el archivo `/tmp/analisis-issue.md` con EXACTAMENTE
+               esta estructura en Markdown:
+
+               ## 🤖 Análisis automático de Claude
+
+               ### 🔍 Análisis
+               - Qué reporta o pide el issue, resumido en tus palabras.
+               - Tipo: bug / mejora / pregunta / otro.
+               - Información que falta o supuestos que hiciste.
+
+               ### 🩺 Diagnóstico
+               - Causa probable (o zona del código donde se implementaría la mejora),
+                 citando referencias `archivo:línea` y las funciones implicadas.
+               - Acoplamientos de `CLAUDE.md` que se ven afectados (dimensiones del canvas,
+                 IDs del DOM, controles documentados, fórmulas del README, etc.).
+
+               ### 🛠️ Plan de acción
+               1. Pasos numerados y concretos, indicando qué archivo y qué función cambiar.
+               - **Verificación:** cómo comprobarlo abriendo el juego en el navegador.
+               - **Riesgos:** efectos secundarios posibles.
+               - **Documentación:** si hay que actualizar README o el panel de controles.
+
+               ---
+               _Comenta `@claude` en este issue si quieres que implemente el plan._
+
+            5. Publica (o actualiza, si ya existe) tu comentario con:
+               `gh issue comment ${{ github.event.issue.number }} --repo ${{ github.repository }} --edit-last --create-if-none --body-file /tmp/analisis-issue.md`
+
+            Reglas:
+            - NO modifiques ningún archivo del repositorio ni abras PRs; solo analiza y comenta.
+            - Si el issue no tiene relación con el código o es demasiado vago, dilo en el
+              Análisis y usa el Plan de acción para pedir la información que falta.
+            - Sé concreto y conciso.
