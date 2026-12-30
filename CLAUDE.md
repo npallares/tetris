@@ -44,4 +44,3 @@ Puntos de `game.js` que conviene conocer antes de tocarlo:
 ## Comportamientos actuales a tener presentes
 
 - Al reanudar desde la pausa (`togglePause`) no se vuelve a ocultar el overlay.
-- `endGame()` se llama desde dentro de `loop` (vía `lockPiece` → `spawn`) y cancela el rAF, pero `loop` vuelve a pedir otro frame justo después, así que el bucle sigue corriendo tras el Game Over.
