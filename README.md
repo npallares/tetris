@@ -18,6 +18,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
     - [Opción 2: servidor local (recomendado)](#opción-2-servidor-local-recomendado)
   - [Controles](#controles)
   - [Piezas especiales](#piezas-especiales)
+  - [Piezas no estándar](#piezas-no-estándar)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
     - [2. `style.css`](#2-stylecss)
@@ -43,6 +44,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Piezas especiales** cada 5 líneas: Bomba, Rayo, Tinte, Gravedad y Congelar.
+- **Piezas no estándar**: pentominós (+, U, Y) ocasionales, un bloque 1×1 de recompensa tras un Tetris y una pieza 3×3 hueca como reto.
 - **Pausa** y **Game Over** con opción de reinicio.
 - **Tema oscuro / claro**: botón en la esquina superior derecha (por defecto oscuro); la preferencia se guarda en `localStorage`.
 
@@ -107,6 +109,22 @@ Cada bloque destruido por una especial suma **10 × nivel** puntos. Los bloques 
 
 ---
 
+## Piezas no estándar
+
+Además de las 7 piezas clásicas, pueden aparecer piezas fuera de lo habitual. Se mueven, rotan y se fijan igual que el resto, y sus bloques se quedan en el tablero.
+
+| Pieza                 | Forma                    | Cuándo aparece                                                        |
+| --------------------- | ------------------------ | --------------------------------------------------------------------- |
+| Pentominó **+**       | Cruz de 5 bloques        | 10 % de probabilidad por pieza, repartido entre +, U e Y.            |
+| Pentominó **U**       | U de 5 bloques           | Ídem.                                                                 |
+| Pentominó **Y**       | Barra de 4 con un saliente | Ídem.                                                               |
+| **Single** 1×1        | Un único bloque          | Siempre como siguiente pieza tras limpiar 4 o más líneas de una vez.  |
+| **3×3 hueca**         | Anillo de 8 bloques      | 3 % de probabilidad por pieza, solo a partir del nivel 2.             |
+
+La pieza hueca es un **reto**: su agujero central queda cerrado, así que esa fila no se puede completar hasta que se limpie la de encima o una especial lo abra. No da puntos extra. Si coinciden una especial y un single pendientes, sale primero la especial y el single en la pieza siguiente.
+
+---
+
 ## Cómo funciona
 
 El juego se compone de tres archivos que cooperan:
@@ -127,7 +145,7 @@ Aporta el aspecto visual con estética _dark / retro arcade_: fondo oscuro, tipo
 
 Contiene toda la lógica del juego. A grandes rasgos:
 
-- **Modelo del tablero**: una matriz `ROWS × COLS` donde cada celda guarda `0` (vacía) o un índice de color (1–7) que identifica la pieza.
+- **Modelo del tablero**: una matriz `ROWS × COLS` donde cada celda guarda `0` (vacía) o un índice de color que identifica la pieza: 1–7 las estándar y 9–13 las no estándar (el 8 es el bloque de las especiales, que nunca se queda en el tablero).
 - **Piezas**: definidas como matrices cuadradas. Para rotar se calcula la transposición + reverso de filas (`rotateCW`).
 - **Detección de colisiones** (`collide`): comprueba que ninguna celda de la pieza salga del tablero ni se solape con bloques ya fijados.
 - **Wall kicks** (`tryRotate`): si la rotación choca, intenta desplazar la pieza ±1 y ±2 columnas antes de descartar el giro.
@@ -193,12 +211,15 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `COLS`         | Columnas del tablero                     | `10`                  |
 | `ROWS`         | Filas del tablero                        | `20`                  |
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
-| `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores             |
+| `COLORS`       | Paleta de colores por tipo de pieza      | 13 colores            |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 | `SPECIAL_EVERY` | Líneas entre piezas especiales          | `5`                   |
 | `FREEZE_MS`    | Duración de Congelar en ms               | `5000`                |
 | `SPECIAL_BLOCK_SCORE` | Puntos por bloque destruido (× nivel) | `10`             |
+| `PENTOMINO_CHANCE` | Probabilidad de que una pieza sea pentominó | `0.10`        |
+| `HOLLOW_CHANCE` | Probabilidad de la pieza 3×3 hueca       | `0.03`                |
+| `HOLLOW_MIN_LEVEL` | Nivel desde el que aparece la pieza hueca | `2`              |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
 

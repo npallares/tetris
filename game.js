@@ -14,6 +14,11 @@ const COLORS = [
   '#90caf9', // J - azul pálido
   '#ffb74d', // L - orange
   '#ffffff', // 8 - bloque especial (nunca queda en el tablero)
+  '#f06292', // 9 - pentominó + (rosa)
+  '#a1887f', // 10 - pentominó U (marrón)
+  '#aed581', // 11 - pentominó Y (lima)
+  '#b0bec5', // 12 - single 1×1, recompensa por Tetris (gris azulado)
+  '#7986cb', // 13 - 3×3 hueca, reto (índigo)
 ];
 
 const PIECES = [
@@ -25,7 +30,22 @@ const PIECES = [
   [[5,5,0],[0,5,5],[0,0,0]],                  // Z
   [[6,0,0],[6,6,6],[0,0,0]],                  // J
   [[0,0,7],[7,7,7],[0,0,0]],                  // L
+  null,                                        // 8 - especial (sin forma fija)
+  [[0,9,0],[9,9,9],[0,9,0]],                  // + (pentominó)
+  [[10,0,10],[10,10,10],[0,0,0]],             // U (pentominó)
+  [[0,0,0,0],[11,11,11,11],[0,11,0,0],[0,0,0,0]], // Y (pentominó)
+  [[12]],                                      // single 1×1
+  [[13,13,13],[13,0,13],[13,13,13]],          // 3×3 hueca
 ];
+
+// Piezas no estándar
+const STANDARD_TYPES = [1, 2, 3, 4, 5, 6, 7];
+const PENTOMINO_TYPES = [9, 10, 11];
+const SINGLE = 12;               // recompensa tras limpiar 4+ líneas a la vez
+const HOLLOW = 13;               // pieza reto
+const PENTOMINO_CHANCE = 0.10;   // probabilidad de que una pieza sea pentominó
+const HOLLOW_CHANCE = 0.03;      // probabilidad de la pieza hueca...
+const HOLLOW_MIN_LEVEL = 2;      // ...a partir de este nivel
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
 
@@ -71,15 +91,26 @@ function applyTheme(theme) {
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
 // Estado de piezas especiales
 let nextSpecialAt, specialPending, freezeLeft, flash;
+// Recompensa pendiente por Tetris
+let singlePending;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
 }
 
-function randomPiece() {
-  const type = Math.floor(Math.random() * 7) + 1;
+function makePiece(type) {
   const shape = PIECES[type].map(row => [...row]);
   return { type, shape, x: Math.floor(COLS / 2) - Math.floor(shape[0].length / 2), y: 0 };
+}
+
+function pick(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function randomPiece() {
+  if (level >= HOLLOW_MIN_LEVEL && Math.random() < HOLLOW_CHANCE) return makePiece(HOLLOW);
+  if (Math.random() < PENTOMINO_CHANCE) return makePiece(pick(PENTOMINO_TYPES));
+  return makePiece(pick(STANDARD_TYPES));
 }
 
 function specialPiece() {
@@ -144,6 +175,7 @@ function clearLines() {
     score += (Math.floor(cleared / 4) * LINE_SCORES[4] + LINE_SCORES[cleared % 4]) * level;
     level = Math.floor(lines / 10) + 1;
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    if (cleared >= 4) singlePending = true;
     while (lines >= nextSpecialAt) {
       specialPending = true;
       nextSpecialAt += SPECIAL_EVERY;
@@ -257,6 +289,9 @@ function spawn() {
   if (specialPending) {
     specialPending = false;
     next = specialPiece();
+  } else if (singlePending) {
+    singlePending = false;
+    next = makePiece(SINGLE);
   } else {
     next = randomPiece();
   }
@@ -425,6 +460,7 @@ function init() {
   lastTime = performance.now();
   nextSpecialAt = SPECIAL_EVERY;
   specialPending = false;
+  singlePending = false;
   freezeLeft = 0;
   flash = { cells: [], until: 0 };
   current = null;
