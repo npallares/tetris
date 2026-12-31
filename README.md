@@ -19,6 +19,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
   - [Controles](#controles)
   - [Piezas especiales](#piezas-especiales)
   - [Piezas no estándar](#piezas-no-estándar)
+  - [Skins](#skins)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
     - [2. `style.css`](#2-stylecss)
@@ -47,6 +48,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Piezas no estándar**: pentominós (+, U, Y) ocasionales, un bloque 1×1 de recompensa tras un Tetris y una pieza 3×3 hueca como reto.
 - **Pausa** y **Game Over** con opción de reinicio.
 - **Tema oscuro / claro**: botón en la esquina superior derecha (por defecto oscuro); la preferencia se guarda en `localStorage`.
+- **Skins visuales** (Retro, Neon, Pastel, Pixel art) seleccionables desde el panel, sin recargar; la preferencia se guarda en `localStorage`.
 
 ---
 
@@ -125,6 +127,21 @@ La pieza hueca es un **reto**: su agujero central queda cerrado, así que esa fi
 
 ---
 
+## Skins
+
+En la sección `SKIN` del panel lateral hay un selector que cambia la apariencia de los bloques (tablero, pieza fantasma y vista previa) al instante, sin recargar ni reiniciar la partida (también en pausa o en Game Over). La elección se guarda en `localStorage` (clave `skin`) y se recupera al volver a abrir el juego; por defecto es **Retro**.
+
+| Skin          | Aspecto                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| **Retro**     | Bloques cuadrados de colores planos con un leve brillo superior (el estilo clásico del juego). |
+| **Neon**      | Fondo negro y bloques con contorno luminoso y resplandor (`shadowBlur` del canvas).            |
+| **Pastel**    | Colores suaves y bloques con bordes redondeados.                                               |
+| **Pixel art** | Textura de 8 bits dibujada sobre cada bloque: luz arriba-izquierda, sombra abajo-derecha y píxeles internos. |
+
+La skin es independiente del tema claro/oscuro: Neon usa siempre fondo negro; el resto toma el fondo y la cuadrícula del tema activo. Tras elegir una opción el selector pierde el foco, así que las flechas y `Espacio` vuelven a controlar la pieza.
+
+---
+
 ## Cómo funciona
 
 El juego se compone de tres archivos que cooperan:
@@ -134,7 +151,7 @@ El juego se compone de tres archivos que cooperan:
 Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
-- Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
+- Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza, el selector de skin y la lista de controles.
 - Un overlay para los estados **PAUSA** y **GAME OVER**.
 
 ### 2. `style.css`
@@ -154,6 +171,7 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual; el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
 - **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
 - **Piezas especiales** (`specialPiece`, `activateSpecial`): bloque 1×1 con valor de celda `8`; `lockPiece()` aplica su efecto en lugar de `merge()` y después sigue el flujo normal (`clearLines` → `spawn`).
+- **Skins** (`SKINS`, `applySkin`): cada skin define su paleta, su cuadrícula opcional y su función de dibujo; `drawBlock()` delega en la skin activa.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
 
 ### Flujo del juego
@@ -211,7 +229,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `COLS`         | Columnas del tablero                     | `10`                  |
 | `ROWS`         | Filas del tablero                        | `20`                  |
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
-| `COLORS`       | Paleta de colores por tipo de pieza      | 13 colores            |
+| `COLORS`       | Paleta de colores por tipo de pieza (skin Retro) | 13 colores    |
+| `SKINS`        | Skins disponibles (paleta + función de dibujo) | Retro, Neon, Pastel, Pixel art |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 | `SPECIAL_EVERY` | Líneas entre piezas especiales          | `5`                   |

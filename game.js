@@ -21,6 +21,138 @@ const COLORS = [
   '#7986cb', // 13 - 3×3 hueca, reto (índigo)
 ];
 
+// Skins: cada una define su paleta (paralela a COLORS: mismos índices), un fondo/cuadrícula
+// propios opcionales (null = los del tema CSS claro/oscuro) y su función de dibujo de bloque.
+// El fondo de los canvas se aplica por CSS con :root[data-skin="..."].
+const SKINS = {
+  retro: {
+    nombre: 'Retro',
+    colors: COLORS,
+    grid: null,
+    drawBlock(context, x, y, color, size) {
+      context.fillStyle = color;
+      context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+      // highlight
+      context.fillStyle = 'rgba(255,255,255,0.12)';
+      context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+    },
+  },
+  neon: {
+    nombre: 'Neon',
+    colors: [
+      null,
+      '#00f0ff', // I
+      '#fff200', // O
+      '#d000ff', // T
+      '#39ff14', // S
+      '#ff073a', // Z
+      '#1f51ff', // J
+      '#ff8c00', // L
+      '#ffffff', // 8 - especial
+      '#ff2bd6', // 9 - +
+      '#ffb347', // 10 - U
+      '#ccff00', // 11 - Y
+      '#c0e8ff', // 12 - single
+      '#8a7dff', // 13 - hueca
+    ],
+    grid: '#0d1420',
+    drawBlock(context, x, y, color, size) {
+      const px = x * size, py = y * size;
+      context.shadowColor = color;
+      context.shadowBlur = size * 0.5;
+      context.strokeStyle = color;
+      context.lineWidth = 2;
+      context.strokeRect(px + 3, py + 3, size - 6, size - 6);
+      context.fillStyle = color;
+      context.globalAlpha *= 0.35;
+      context.fillRect(px + 4, py + 4, size - 8, size - 8);
+      // sin sombra fuera del bloque: no contamina cuadrícula, destello ni texto
+      context.shadowBlur = 0;
+      context.shadowColor = 'transparent';
+    },
+  },
+  pastel: {
+    nombre: 'Pastel',
+    colors: [
+      null,
+      '#a8e6ef', // I
+      '#fdf0a6', // O
+      '#d9b8e8', // T
+      '#b8e6c1', // S
+      '#f6b8b8', // Z
+      '#bcd8f6', // J
+      '#fdd3a8', // L
+      '#fdfdfd', // 8 - especial
+      '#f8bcd4', // 9 - +
+      '#d8c8c0', // 10 - U
+      '#d6ebb5', // 11 - Y
+      '#d4dde2', // 12 - single
+      '#c2c8ec', // 13 - hueca
+    ],
+    grid: null,
+    drawBlock(context, x, y, color, size) {
+      const px = x * size + 2, py = y * size + 2, s = size - 4, r = size * 0.25;
+      roundedRect(context, px, py, s, s, r);
+      context.fillStyle = color;
+      context.fill();
+      context.strokeStyle = 'rgba(0,0,0,0.12)';
+      context.lineWidth = 1;
+      context.stroke();
+      // brillo suave arriba
+      roundedRect(context, px + 3, py + 3, s - 6, s * 0.3, r * 0.6);
+      context.fillStyle = 'rgba(255,255,255,0.45)';
+      context.fill();
+    },
+  },
+  pixel: {
+    nombre: 'Pixel art',
+    colors: COLORS,
+    grid: null,
+    drawBlock(context, x, y, color, size) {
+      // Retícula de 10×10 "píxeles" escalada al tamaño del bloque
+      const px = x * size, py = y * size, p = size / 10;
+      context.fillStyle = color;
+      context.fillRect(px, py, size, size);
+      // luz arriba-izquierda
+      context.fillStyle = 'rgba(255,255,255,0.45)';
+      context.fillRect(px, py, size - p, p);
+      context.fillRect(px, py, p, size - p);
+      // sombra abajo-derecha
+      context.fillStyle = 'rgba(0,0,0,0.4)';
+      context.fillRect(px + p, py + size - p, size - p, p);
+      context.fillRect(px + size - p, py + p, p, size - p);
+      // píxeles internos: brillo y sombreado
+      context.fillStyle = 'rgba(255,255,255,0.5)';
+      context.fillRect(px + 2 * p, py + 2 * p, 2 * p, p);
+      context.fillRect(px + 2 * p, py + 3 * p, p, p);
+      context.fillStyle = 'rgba(0,0,0,0.2)';
+      context.fillRect(px + 6 * p, py + 7 * p, 2 * p, p);
+      context.fillRect(px + 7 * p, py + 6 * p, p, p);
+      // contorno oscuro de 1 px
+      context.strokeStyle = 'rgba(0,0,0,0.5)';
+      context.lineWidth = 1;
+      context.strokeRect(px + 0.5, py + 0.5, size - 1, size - 1);
+    },
+  },
+};
+const DEFAULT_SKIN = 'retro';
+
+// Rectángulo redondeado como trazado (roundRect si existe; si no, arcos manuales)
+function roundedRect(context, x, y, w, h, r) {
+  context.beginPath();
+  if (context.roundRect) {
+    context.roundRect(x, y, w, h, r);
+    return;
+  }
+  r = Math.min(r, w / 2, h / 2);
+  context.moveTo(x + r, y);
+  context.arcTo(x + w, y, x + w, y + h, r);
+  context.arcTo(x + w, y + h, x, y + h, r);
+  context.arcTo(x, y + h, x, y, r);
+  context.arcTo(x, y, x + w, y, r);
+  context.closePath();
+}
+
 const PIECES = [
   null,
   [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]], // I
@@ -77,6 +209,7 @@ const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
 const specialStatusEl = document.getElementById('special-status');
+const skinSelect = document.getElementById('skin-select');
 
 // Color de la cuadrícula, cacheado desde la variable CSS --grid
 let gridColor;
@@ -86,6 +219,16 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   themeToggle.textContent = theme === 'light' ? '🌙' : '☀️';
   gridColor = getComputedStyle(document.documentElement).getPropertyValue('--grid').trim();
+}
+
+// Skin activa; es una preferencia de UI, no se resetea en init()
+let skin = SKINS[DEFAULT_SKIN];
+
+function applySkin(key) {
+  if (!Object.hasOwn(SKINS, key)) key = DEFAULT_SKIN;
+  skin = SKINS[key];
+  document.documentElement.dataset.skin = key;
+  skinSelect.value = key;
 }
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
@@ -320,20 +463,16 @@ function drawSpecialIcon(context, x, y, key, size) {
   context.fillText(SPECIALS[key].icono, x * size + size / 2, y * size + size / 2 + 1);
 }
 
+// Delega en la skin activa (tablero, ghost y vista previa)
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
   context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+  skin.drawBlock(context, x, y, skin.colors[colorIndex], size);
   context.globalAlpha = 1;
 }
 
 function drawGrid() {
-  ctx.strokeStyle = gridColor;
+  ctx.strokeStyle = skin.grid || gridColor;
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
@@ -473,6 +612,8 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  // Con el selector de skin enfocado, las teclas son suyas (no mueven la pieza)
+  if (e.target === skinSelect) return;
   if (e.code === 'KeyP') { togglePause(); return; }
   if (paused || gameOver) return;
   switch (e.code) {
@@ -509,6 +650,21 @@ themeToggle.addEventListener('click', () => {
   drawNext();
 });
 
+for (const [key, { nombre }] of Object.entries(SKINS)) skinSelect.add(new Option(nombre, key));
+
+skinSelect.addEventListener('change', () => {
+  applySkin(skinSelect.value);
+  try { localStorage.setItem('skin', skinSelect.value); } catch (e) { /* almacenamiento no disponible */ }
+  skinSelect.blur(); // las flechas/Space vuelven al juego
+  // Redibuja aunque el rAF esté cancelado (pausa / game over)
+  draw();
+  drawNext();
+});
+
 applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+
+let savedSkin = null;
+try { savedSkin = localStorage.getItem('skin'); } catch (e) { /* almacenamiento no disponible */ }
+applySkin(savedSkin);
 
 init();
