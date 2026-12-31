@@ -19,6 +19,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
   - [Controles](#controles)
   - [Piezas especiales](#piezas-especiales)
   - [Piezas no estándar](#piezas-no-estándar)
+  - [Récords](#récords)
   - [Cómo funciona](#cómo-funciona)
     - [1. `index.html`](#1-indexhtml)
     - [2. `style.css`](#2-stylecss)
@@ -46,6 +47,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Piezas especiales** cada 5 líneas: Bomba, Rayo, Tinte, Gravedad y Congelar.
 - **Piezas no estándar**: pentominós (+, U, Y) ocasionales, un bloque 1×1 de recompensa tras un Tetris y una pieza 3×3 hueca como reto.
 - **Pausa** y **Game Over** con opción de reinicio.
+- **Pantalla de inicio** y **tabla de récords local** (top 5 con nombre, mejor combo y líneas máximas) guardada en `localStorage`.
 - **Tema oscuro / claro**: botón en la esquina superior derecha (por defecto oscuro); la preferencia se guarda en `localStorage`.
 
 ---
@@ -90,6 +92,7 @@ Después abre `http://localhost:8000` en el navegador.
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
 | `P`       | Pausar / reanudar                 |
+| `Enter`   | Empezar partida (pantalla de inicio) / guardar nombre del récord |
 
 ---
 
@@ -125,6 +128,18 @@ La pieza hueca es un **reto**: su agujero central queda cerrado, así que esa fi
 
 ---
 
+## Récords
+
+Al cargar la página se muestra una **pantalla de inicio** con la tabla de récords; la partida empieza al pulsar **Jugar** o `Enter`.
+
+- Se guardan las **5 mejores puntuaciones** (nombre, puntos, líneas, nivel, combo y fecha) en `localStorage` bajo la clave `tetris-records`.
+- Al terminar una partida, si la puntuación es mayor que 0 y entra en el top 5, aparece un campo para escribir el nombre (máx. 12 caracteres; se recuerda el último usado en `tetris-last-name`). Al guardar (botón o `Enter`) la fila de esa partida se resalta en la tabla. Si no entra, la tabla se muestra igualmente.
+- **Combo**: número de piezas fijadas seguidas que limpian al menos una línea (una pieza que no limpia ninguna lo reinicia a 0). Se registra el **mejor combo** y las **líneas máximas** de una partida; ambos se actualizan en cada game over, entre o no la puntuación en el top.
+- El botón **Borrar récords** (pantalla de inicio y game over) pide confirmación y vacía la tabla, el mejor combo y las líneas máximas.
+- Si los datos guardados están corruptos o `localStorage` no está disponible, la tabla se trata como vacía.
+
+---
+
 ## Cómo funciona
 
 El juego se compone de tres archivos que cooperan:
@@ -135,7 +150,8 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay de inicio (`#start-overlay`) con la tabla de récords y el botón **Jugar**.
+- Un overlay para los estados **PAUSA** y **GAME OVER** (este último incluye el campo de nombre y la tabla de récords).
 
 ### 2. `style.css`
 
@@ -159,6 +175,9 @@ Contiene toda la lógica del juego. A grandes rasgos:
 ### Flujo del juego
 
 ```
+showStartScreen()                   → pantalla de inicio con récords
+  └─ Jugar / Enter → init()
+
 init()
   ├─ createBoard()                  → matriz vacía
   ├─ next = randomPiece()
@@ -174,7 +193,7 @@ init()
    keydown → mover / rotar / soft-drop / hard-drop / pausa
 ```
 
-Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
+Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**, que actualiza los récords (`showGameOverRecords()`).
 
 ---
 
@@ -220,6 +239,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `PENTOMINO_CHANCE` | Probabilidad de que una pieza sea pentominó | `0.10`        |
 | `HOLLOW_CHANCE` | Probabilidad de la pieza 3×3 hueca       | `0.03`                |
 | `HOLLOW_MIN_LEVEL` | Nivel desde el que aparece la pieza hueca | `2`              |
+| `RECORDS_MAX`  | Tamaño de la tabla de récords            | `5`                   |
+| `NAME_MAX`     | Longitud máxima del nombre del récord    | `12`                  |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
 

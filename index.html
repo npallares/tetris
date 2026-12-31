@@ -52,10 +52,42 @@
       </aside>
     </div>
 
+    <div id="start-overlay" class="overlay">
+      <div class="overlay-box">
+        <p class="start-title">¿PREPARADO?</p>
+        <div class="records">
+          <span class="label">RÉCORDS</span>
+          <table class="records-table">
+            <thead><tr><th>#</th><th>Nombre</th><th>Puntos</th><th>Lín.</th><th>Niv.</th></tr></thead>
+            <tbody id="start-records"></tbody>
+          </table>
+          <p class="records-extra" id="start-records-extra"></p>
+          <button id="start-clear-btn" class="link-btn" type="button">Borrar récords</button>
+        </div>
+        <button id="play-btn" class="overlay-btn" type="button">Jugar</button>
+        <p class="records-hint">o pulsa <kbd>Enter</kbd></p>
+      </div>
+    </div>
+
     <div id="overlay" class="overlay hidden">
       <div class="overlay-box">
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
+        <div id="gameover-records" class="records hidden">
+          <form id="name-form" class="name-form hidden">
+            <label for="name-input">¡Entras en el top 5! Tu nombre:</label>
+            <div class="name-row">
+              <input id="name-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" />
+              <button type="submit" class="overlay-btn small">Guardar</button>
+            </div>
+          </form>
+          <table class="records-table">
+            <thead><tr><th>#</th><th>Nombre</th><th>Puntos</th><th>Lín.</th><th>Niv.</th></tr></thead>
+            <tbody id="over-records"></tbody>
+          </table>
+          <p class="records-extra" id="over-records-extra"></p>
+          <button id="over-clear-btn" class="link-btn" type="button">Borrar récords</button>
+        </div>
         <button id="restart-btn">Reiniciar</button>
       </div>
     </div>
