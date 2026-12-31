@@ -77,6 +77,19 @@ const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
 const specialStatusEl = document.getElementById('special-status');
+const pauseMenu = document.getElementById('pause-menu');
+const resumeBtn = document.getElementById('resume-btn');
+const pauseRestartBtn = document.getElementById('pause-restart-btn');
+const controlsToggleBtn = document.getElementById('controls-toggle-btn');
+const pauseControls = document.getElementById('pause-controls');
+const startLevelSelect = document.getElementById('start-level');
+
+// Nivel inicial de la próxima partida (1–10); preferencia guardada en localStorage,
+// no se resetea en init()
+const START_LEVEL_KEY = 'startLevel';
+const MAX_START_LEVEL = 10;
+const RESUME_INPUT_DELAY = 150;  // ms en los que se ignoran teclas de juego tras reanudar
+let startLevel = 1;
 
 // Color de la cuadrícula, cacheado desde la variable CSS --grid
 let gridColor;
@@ -93,6 +106,18 @@ let board, current, next, score, lines, level, paused, gameOver, lastTime, dropA
 let nextSpecialAt, specialPending, freezeLeft, flash;
 // Recompensa pendiente por Tetris
 let singlePending;
+// Nivel con el que empezó la partida actual y bloqueo de teclas tras reanudar la pausa
+let gameStartLevel, inputBlockedUntil;
+
+function loadStartLevel() {
+  let value = 1;
+  try { value = parseInt(localStorage.getItem(START_LEVEL_KEY), 10); } catch (e) { /* almacenamiento no disponible */ }
+  return value >= 1 && value <= MAX_START_LEVEL ? value : 1;
+}
+
+function speedForLevel(lvl) {
+  return Math.max(100, 1000 - (lvl - 1) * 90);
+}
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -173,8 +198,9 @@ function clearLines() {
     lines += cleared;
     // Una especial (p. ej. Gravedad) puede completar más de 4 filas: se puntúan en bloques de 4
     score += (Math.floor(cleared / 4) * LINE_SCORES[4] + LINE_SCORES[cleared % 4]) * level;
-    level = Math.floor(lines / 10) + 1;
-    dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    // El nivel nunca baja del nivel inicial elegido para la partida
+    level = Math.max(gameStartLevel, Math.floor(lines / 10) + 1);
+    dropInterval = speedForLevel(level);
     if (cleared >= 4) singlePending = true;
     while (lines >= nextSpecialAt) {
       specialPending = true;
@@ -410,18 +436,35 @@ function endGame() {
   overlay.classList.remove('hidden');
 }
 
+// Quita el foco del botón/selector del menú para que Space/Enter no lo vuelvan a activar
+function blurMenuFocus() {
+  if (pauseMenu.contains(document.activeElement)) document.activeElement.blur();
+}
+
+function openPauseMenu() {
+  if (gameOver || paused) return;
+  paused = true;
+  cancelAnimationFrame(animId);
+  pauseControls.classList.add('hidden');
+  controlsToggleBtn.setAttribute('aria-expanded', 'false');
+  startLevelSelect.value = String(startLevel);
+  pauseMenu.classList.remove('hidden');
+}
+
+function resumeGame() {
+  if (!paused || gameOver) return;
+  paused = false;
+  blurMenuFocus();
+  pauseMenu.classList.add('hidden');
+  inputBlockedUntil = performance.now() + RESUME_INPUT_DELAY;
+  lastTime = performance.now();
+  cancelAnimationFrame(animId);
+  animId = requestAnimationFrame(loop);
+}
+
 function togglePause() {
-  if (gameOver) return;
-  paused = !paused;
-  if (!paused) {
-    lastTime = performance.now();
-    loop(lastTime);
-  } else {
-    cancelAnimationFrame(animId);
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
-    overlay.classList.remove('hidden');
-  }
+  if (paused) resumeGame();
+  else openPauseMenu();
 }
 
 function loop(ts) {
@@ -452,10 +495,12 @@ function init() {
   board = createBoard();
   score = 0;
   lines = 0;
-  level = 1;
+  gameStartLevel = startLevel;
+  level = gameStartLevel;
   paused = false;
   gameOver = false;
-  dropInterval = 1000;
+  inputBlockedUntil = 0;
+  dropInterval = speedForLevel(level);
   dropAccum = 0;
   lastTime = performance.now();
   nextSpecialAt = SPECIAL_EVERY;
@@ -468,13 +513,24 @@ function init() {
   spawn();
   updateHUD();
   overlay.classList.add('hidden');
+  blurMenuFocus();
+  pauseMenu.classList.add('hidden');
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
 
 document.addEventListener('keydown', e => {
-  if (e.code === 'KeyP') { togglePause(); return; }
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (!e.repeat) togglePause();
+    e.preventDefault();
+    return;
+  }
+  // Con el menú abierto las teclas no mueven la pieza (Space/Enter/Tab actúan sobre el menú)
   if (paused || gameOver) return;
+  if (performance.now() < inputBlockedUntil) {
+    if (e.code === 'Space') e.preventDefault();
+    return;
+  }
   switch (e.code) {
     case 'ArrowLeft':
       if (!collide(current.shape, current.x - 1, current.y)) current.x--;
@@ -498,6 +554,20 @@ document.addEventListener('keydown', e => {
 });
 
 restartBtn.addEventListener('click', init);
+resumeBtn.addEventListener('click', resumeGame);
+pauseRestartBtn.addEventListener('click', init);
+
+controlsToggleBtn.addEventListener('click', () => {
+  const hidden = pauseControls.classList.toggle('hidden');
+  controlsToggleBtn.setAttribute('aria-expanded', String(!hidden));
+});
+
+startLevelSelect.addEventListener('change', () => {
+  const value = parseInt(startLevelSelect.value, 10);
+  if (!(value >= 1 && value <= MAX_START_LEVEL)) return;
+  startLevel = value;
+  try { localStorage.setItem(START_LEVEL_KEY, String(value)); } catch (e) { /* almacenamiento no disponible */ }
+});
 
 themeToggle.addEventListener('click', () => {
   const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -510,5 +580,9 @@ themeToggle.addEventListener('click', () => {
 });
 
 applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+
+startLevel = loadStartLevel();
+for (let i = 1; i <= MAX_START_LEVEL; i++) startLevelSelect.add(new Option(String(i), String(i)));
+startLevelSelect.value = String(startLevel);
 
 init();
